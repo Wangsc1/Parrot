@@ -19,6 +19,8 @@ from .. import state_db
 
 SOURCE = "_parrot_cc_isolation_source"
 _SEED_DOMAIN = "claude_device_seed"
+_PINNED = "account:"
+_DEVICE = re.compile(r"[0-9a-f]{64}")
 _SESSIONS = "claude_wire_sessions"
 _MAX_SESSIONS = 512
 _MAX_TURNS = 256
@@ -158,6 +160,27 @@ def _device_seed(store):
     return bytes.fromhex(record["seed"])
 
 
+def device_for_seed(seed_hex: str, account: str) -> str:
+    return hmac.digest(bytes.fromhex(seed_hex), account.encode(), "sha256").hex()
+
+
+def _account_device(store, account):
+    # An account moved from another Parrot instance keeps the device ID that
+    # instance derived; the local seed would otherwise present a new device.
+    pinned = store.get(_SEED_DOMAIN, _PINNED + account)
+    device = pinned.get("device") if isinstance(pinned, dict) else None
+    if isinstance(device, str) and _DEVICE.fullmatch(device):
+        return device
+    return hmac.digest(_device_seed(store), account.encode(), "sha256").hex()
+
+
+def pin_device(account: str, device: str) -> None:
+    if not account or not _DEVICE.fullmatch(device or ""):
+        raise ValueError("account and a 64-hex device ID are required")
+    state_db.get_store()._mutate(
+        _SEED_DOMAIN, lambda rows: rows.__setitem__(_PINNED + account, {"device": device}), strict=True)
+
+
 def _touch(row, now):
     # Coalesce retry/auxiliary/response-only activity to avoid flushing the
     # entire runtime snapshot for every otherwise unchanged dispatch.
@@ -214,7 +237,7 @@ def allocate(body, origin: Source, account: str, *, auxiliary: bool) -> Dispatch
         sid = _derived_uuid(origin.nonce, "standalone-session", scope)
         return Dispatch(scope, sid, "", "", _derived_uuid(sid, "prompt", logical_prompt), device,
                         None if auxiliary else int(origin.human), None if auxiliary else 1, {})
-    device = hmac.digest(_device_seed(store), account.encode(), "sha256").hex()
+    device = _account_device(store, account)
     now = time.time()
 
     def reserve(rows):

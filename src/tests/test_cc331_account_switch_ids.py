@@ -286,6 +286,44 @@ async def test_oauth_actual_token_snapshot_stable_refresh_and_inflight_account_s
 
 
 @pytest.mark.asyncio
+async def test_pinned_device_from_another_instance_survives_restart(setup_runtime):
+    from src.anthropic.recovery_identity import account_identity, oauth_wire_identity
+
+    configure_oauth('a')
+    foreign_seed = 'ab' * 32
+    account = oauth_wire_identity(config.get()['oauthAccounts'][0])
+    assert account == account_identity(registry.all_channels()[0], generation_bound=False)
+    pinned = isolation.device_for_seed(foreign_seed, account)
+    isolation.pin_device(account, pinned)
+    seen = []
+
+    def handle(req):
+        seen.append(capture(req))
+        return httpx.Response(200, headers={'request-id': 'req_pin'}, json=message('msg_pin', 'answer'))
+
+    async def post():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as mock:
+            upstream.set_client(mock)
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=server.app), base_url='http://test') as client:
+                response = await client.post('/v1/messages', json=native_body(), headers=client_headers())
+                assert response.status_code == 200, response.text
+
+    await post()
+    assert state_db.close()
+    state_db.init()
+    await post()
+    config.update(lambda cfg: cfg['oauthAccounts'][0].update(claude_account_uuid='account-b'))
+    await post()
+    before, after_restart, other = seen
+    assert before['identity']['device_id'] == after_restart['identity']['device_id'] == pinned
+    local_seed = state_db.get_store().get('claude_device_seed', 'root')['seed']
+    other_account = oauth_wire_identity(config.get()['oauthAccounts'][0])
+    assert other['identity']['device_id'] == isolation.device_for_seed(local_seed, other_account) != pinned
+    with pytest.raises(ValueError):
+        isolation.pin_device(account, 'not-a-device')
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize('mode', ['messages', 'chat', 'responses'])
 @pytest.mark.parametrize('edit', [{'apiKey': 'fake-replacement'}, {'baseUrl': 'https://compatible.example.test'}])
 async def test_all_ingresses_namespace_principal_and_api_credential(setup_runtime, mode, edit):

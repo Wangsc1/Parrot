@@ -19,6 +19,23 @@ def is_claude_oauth(channel) -> bool:
     return isinstance(channel, OAuthChannel)
 
 
+def _oauth_credential(account: dict, access_token: str | None = None) -> list:
+    uuid = str(account.get("claude_account_uuid") or "").strip()
+    if uuid:
+        return ["verified-account", uuid, str(account.get("claude_organization_uuid") or "")]
+    return ["unverified-token", access_token if access_token is not None else account.get("access_token", "")]
+
+
+def _identity(material: list) -> str:
+    return "claude-account:" + hashlib.sha256(json.dumps(material, separators=(",", ":")).encode()).hexdigest()
+
+
+def oauth_wire_identity(account: dict) -> str:
+    """Channel-independent wire identity of a Claude OAuth account config entry."""
+    from ..transform.cc_mimicry import ANTHROPIC_API_BASE
+    return _identity(["oauth", ANTHROPIC_API_BASE, _oauth_credential(account)])
+
+
 def account_identity(channel, *, account: dict | None = None, access_token: str | None = None,
                      generation_bound: bool = True) -> str:
     if getattr(channel, "protocol", "") != "anthropic":
@@ -30,12 +47,7 @@ def account_identity(channel, *, account: dict | None = None, access_token: str 
         if account is None:
             account_key = channel_state.resolve(generation).removeprefix("oauth:")
             account = oauth_manager.get_account(account_key) or {}
-        uuid = str(account.get("claude_account_uuid") or "").strip()
-        if uuid:
-            credential = ["verified-account", uuid, str(account.get("claude_organization_uuid") or "")]
-        else:
-            credential = ["unverified-token", access_token if access_token is not None else account.get("access_token", "")]
-        material = [generation, "oauth", ANTHROPIC_API_BASE, credential]
+        material = [generation, "oauth", ANTHROPIC_API_BASE, _oauth_credential(account, access_token)]
     else:
         material = [generation, "api", getattr(channel, "base_url", ""),
                     getattr(channel, "api_path", None), getattr(channel, "api_key", "")]
@@ -43,4 +55,4 @@ def account_identity(channel, *, account: dict | None = None, access_token: str 
         # Wire attribution follows a proven credential across channel aliases;
         # functional recovery keeps its independent deletion/generation fence.
         material = material[1:]
-    return "claude-account:" + hashlib.sha256(json.dumps(material, separators=(",", ":")).encode()).hexdigest()
+    return _identity(material)
