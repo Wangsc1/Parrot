@@ -48,8 +48,9 @@ from .. import (
     log_db, memory_reclaim, model_mapping, model_pricing, model_reroute, model_state, model_validation, network, notifier, oauth_manager, scheduler, scorer, translation, upstream,
 )
 from ..channel.base import Channel, UpstreamRequest, build_dispatch_metadata
-from ..channel.openai_oauth_channel import OpenAIOAuthChannel
+from ..channel.openai_oauth_channel import OpenAIOAuthChannel, _provider_cfg as _openai_oauth_provider_cfg
 from . import compaction_owner
+from .codex_constants import codex_responses_direct_installation_header
 from .codex_identity import (
     ACCOUNT_CONTEXTS_KEY,
     TURN_LEASES_KEY,
@@ -466,6 +467,11 @@ class _WsTracker:
             self.response_failed = True
             self.stream_error_message = _format_ws_error(evt)
             self.stream_error_code = protocol_errors.extract_error_info(evt)[0]
+            request_failure = protocol_errors.responses_request_failure_info(evt)
+            if request_failure is not None:
+                self.request_failed = True
+                self.stream_error_code, request_message = request_failure
+                self.stream_error_message = request_message
             return
         if typ == "response.failed":
             self.response_failed = True
@@ -4614,7 +4620,9 @@ async def _build_ws_upstream_request(
             snapshot,
             headers,
             None,
-            direct_installation_header=False,
+            direct_installation_header=codex_responses_direct_installation_header(
+                ws_url, _openai_oauth_provider_cfg(),
+            ),
             create_client_metadata=False,
         )
         oauth_manager.observe_request_credentials(ch, req, headers=headers)

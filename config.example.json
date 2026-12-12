@@ -364,8 +364,8 @@
   "durableStatePath": "durable-state.json",
   "openaiOAuth": {
     "codexProfileAutoUpdate": true,
-    "codexCliVersion": "0.169.0",
-    "codexProtocolProfile": "rust-v0.169.0",
+    "codexCliVersion": "0.177.3",
+    "codexProtocolProfile": "rust-v0.177.3",
     "codexIdentity": {
       "mode": "per-oauth-account",
       "newIdentityGenerationVersion": 1

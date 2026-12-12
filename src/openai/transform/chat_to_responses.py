@@ -266,7 +266,10 @@ def _content_chat_to_responses(content) -> list:
                 image = {"type": "input_image", "image_url": iu or "", "detail": "auto"}
             out.append(image)
         elif t == "input_audio":
-            out.append({"type": "input_audio", "input_audio": p.get("input_audio") or {}})
+            if isinstance(p.get("audio_url"), str) and p["audio_url"].strip() and not isinstance(p.get("input_audio"), dict):
+                out.append({"type": "input_audio", "audio_url": p["audio_url"]})
+            else:
+                out.append({"type": "input_audio", "input_audio": p.get("input_audio") or {}})
         elif t == "file":
             f = p.get("file") or {}
             entry: dict = {"type": "input_file"}

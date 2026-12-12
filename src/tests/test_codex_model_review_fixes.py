@@ -15,7 +15,7 @@ from src.openai.responses_ws_runtime import build_oauth_responses_ws_frame, map_
 from src.state_store import StateStore
 
 KEY = "openai:models@example.test:workspace-test"
-VERSION = "0.169.0"
+VERSION = "0.177.3"
 
 
 @pytest.fixture

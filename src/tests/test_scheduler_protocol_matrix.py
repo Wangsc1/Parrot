@@ -660,6 +660,46 @@ def test_responses_audio_routes_to_chat_and_api_responses_not_codex(monkeypatch)
     ]
 
 
+def test_openai_codex_oauth_routes_inline_audio_but_routes_around_audio_file_id(monkeypatch):
+    channels = [
+        _ch("codex", "openai-responses", type="oauth", provider="openai"),
+        _ch("api-r", "openai-responses", type="api"),
+    ]
+    monkeypatch.setattr(scheduler.registry, "all_channels", lambda: channels)
+    monkeypatch.setattr(scheduler.cooldown, "is_blocked", lambda *_: False)
+    monkeypatch.setattr(scheduler.concurrency, "is_saturated", lambda *_: False)
+
+    inline_chat = {
+        "model": "m",
+        "messages": [{"role": "user", "content": [
+            {"type": "input_audio", "input_audio": {"data": "AAAA", "format": "wav"}},
+        ]}],
+    }
+    available, _, _, guards = scheduler._filter_candidates("m", "chat", body=inline_chat)
+    assert [ch.key for ch, _ in available] == ["codex", "api-r"]
+    assert guards == []
+
+    inline_responses = {
+        "model": "m",
+        "input": [{"type": "message", "role": "user", "content": [
+            {"type": "input_audio", "audio_url": "data:audio/wav;base64,AAAA"},
+        ]}],
+    }
+    available, _, _, guards = scheduler._filter_candidates("m", "responses", body=inline_responses)
+    assert [ch.key for ch, _ in available] == ["codex", "api-r"]
+    assert guards == []
+
+    file_id_responses = {
+        "model": "m",
+        "input": [{"type": "message", "role": "user", "content": [
+            {"type": "input_audio", "file_id": "file_audio_1"},
+        ]}],
+    }
+    available, _, _, guards = scheduler._filter_candidates("m", "responses", body=file_id_responses)
+    assert [ch.key for ch, _ in available] == ["api-r"]
+    assert guards == ["OpenAI target route does not support file_id-backed content: input_audio.file_id"]
+
+
 def test_openai_file_id_routes_around_codex_without_retrieval(monkeypatch):
     channels = [
         _ch("oauth-r", "openai-responses", type="oauth"),

@@ -494,6 +494,133 @@ def _stringify_codex_content_text(value: Any) -> str:
         return str(value)
 
 
+_CODEX_AUDIO_FORMAT_MIME = {
+    "wav": "audio/wav",
+    "x-wav": "audio/wav",
+    "wave": "audio/wav",
+    "vnd.wave": "audio/wav",
+    "mp3": "audio/mpeg",
+    "mpeg": "audio/mpeg",
+    "m4a": "audio/mp4",
+    "x-m4a": "audio/mp4",
+    "mp4": "audio/mp4",
+    "webm": "audio/webm",
+    "ogg": "audio/ogg",
+    "opus": "audio/ogg",
+    "flac": "audio/flac",
+    "aac": "audio/aac",
+    "pcm": "audio/pcm",
+    "pcm16": "audio/pcm",
+}
+_CODEX_AUDIO_MIME_ALIASES = {
+    "audio/x-wav": "audio/wav",
+    "audio/wave": "audio/wav",
+    "audio/vnd.wave": "audio/wav",
+    "audio/mp3": "audio/mpeg",
+    "audio/m4a": "audio/mp4",
+    "audio/x-m4a": "audio/mp4",
+}
+
+
+def _canonical_codex_audio_mime(raw_format: Any) -> str:
+    fmt = str(raw_format or "").strip().lower()
+    if not fmt:
+        return "audio/wav"
+    if fmt.startswith("audio/"):
+        return _CODEX_AUDIO_MIME_ALIASES.get(fmt, fmt)
+    return _CODEX_AUDIO_FORMAT_MIME.get(fmt, f"audio/{fmt}")
+
+
+def _canonical_codex_audio_data_url(audio_url: str) -> str:
+    text = audio_url.strip()
+    if text[:5].lower() != "data:":
+        return text
+    header, sep, payload = text[5:].partition(",")
+    if not sep:
+        return text
+    mime, semi, rest = header.partition(";")
+    canonical = _CODEX_AUDIO_MIME_ALIASES.get(mime.strip().lower())
+    if not canonical:
+        return text
+    return f"data:{canonical}{semi}{rest},{payload}"
+
+
+def _normalize_codex_audio_part(part: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """Normalize Chat/Responses input_audio shapes to Codex ``{type, audio_url}``."""
+    if part.get("type") != "input_audio":
+        return part, False
+    audio_url = part.get("audio_url")
+    if isinstance(audio_url, str) and audio_url.strip():
+        canonical_url = _canonical_codex_audio_data_url(audio_url)
+        normalized = {"type": "input_audio", "audio_url": canonical_url}
+        return normalized, normalized != part
+
+    nested = part.get("input_audio")
+    source = nested if isinstance(nested, dict) else part
+    nested_url = source.get("audio_url")
+    if isinstance(nested_url, str) and nested_url.strip():
+        return {"type": "input_audio", "audio_url": _canonical_codex_audio_data_url(nested_url)}, True
+
+    data = source.get("data")
+    if isinstance(data, str) and data.strip():
+        raw_data = data.strip()
+        if raw_data[:5].lower() == "data:":
+            url = _canonical_codex_audio_data_url(raw_data)
+        else:
+            mime = _canonical_codex_audio_mime(source.get("format") or source.get("mime_type") or source.get("mimeType"))
+            url = f"data:{mime};base64,{raw_data}"
+        return {"type": "input_audio", "audio_url": url}, True
+
+    if part.get("file_id") is not None or (isinstance(nested, dict) and nested.get("file_id") is not None):
+        return part, False
+
+    raise GuardError(
+        400,
+        "invalid_request_error",
+        "input_audio requires non-empty audio_url or input_audio.data",
+        param="input",
+        scope="request",
+    )
+
+
+def _normalize_codex_input_audio(input_items: list[Any]) -> tuple[list[Any], bool]:
+    """Normalize input_audio items in messages, tool outputs and top-level input."""
+    modified = False
+    out: list[Any] = []
+    for item in input_items:
+        if not isinstance(item, dict):
+            out.append(item)
+            continue
+        if item.get("type") == "input_audio":
+            norm_item, changed = _normalize_codex_audio_part(item)
+            modified = modified or changed
+            out.append(norm_item)
+            continue
+        new_item = item
+        item_modified = False
+        for field in ("content", "output"):
+            parts = item.get(field)
+            if not isinstance(parts, list):
+                continue
+            new_parts = list(parts)
+            field_modified = False
+            for idx, part in enumerate(parts):
+                if isinstance(part, dict) and part.get("type") == "input_audio":
+                    norm_part, changed = _normalize_codex_audio_part(part)
+                    if changed:
+                        new_parts[idx] = norm_part
+                        field_modified = True
+            if field_modified:
+                if not item_modified:
+                    new_item = dict(item)
+                    item_modified = True
+                new_item[field] = new_parts
+        if item_modified:
+            modified = True
+        out.append(new_item)
+    return out, modified
+
+
 def _normalize_codex_message_content_text(input_items: list[Any]) -> tuple[list[Any], bool]:
     """Codex endpoint 要求 content parts 的 text 是字符串。"""
     modified = False
@@ -650,6 +777,8 @@ def _normalize_codex_input(
     modified = False
     normalized, changed = _normalize_codex_tool_role_messages(inp)
     modified = modified or changed
+    normalized, changed = _normalize_codex_input_audio(normalized)
+    modified = modified or changed
     normalized, changed = _normalize_codex_message_content_text(normalized)
     modified = modified or changed
     filtered = _filter_codex_input(
@@ -705,7 +834,7 @@ _CODEX_REQUEST_FIELD_ORDER = (
     "type", "model", "stream", "service_tier", "previous_response_id", "input",
     "tools", "tool_choice", "parallel_tool_calls", "reasoning", "store",
     "stream_options", "include", "prompt_cache_key", "prompt_cache_options",
-    "text", "generate", "client_metadata", "access_programs",
+    "text", "generate", "client_metadata", "access_programs", "request_country",
 )
 
 
@@ -937,6 +1066,7 @@ def apply_codex_oauth_transform(
     supported_reasoning_efforts: tuple[str, ...] | list[str] | None = None,
     multi_agent_reasoning_effort: str | None = None,
     ultra_reasoning_effort_fallback: bool = False,
+    persistent_reasoning_effort_disabled: bool = False,
     instructions_in_input: bool = False,
     omit_empty_lite_tools_prefix: bool = False,
     lite_thread_context: str | None = None,
@@ -1112,32 +1242,38 @@ def apply_codex_oauth_transform(
     ):
         reasoning.pop("summary", None)
 
-    # Ultra is a local Codex multi-agent choice.  Parrot does not implement that
-    # orchestrator. New profiles resolve Ultra just like ModelInfo, using the
-    # effective account-first supported levels; old pins retain strict mapping.
+    # Ultra and Persistent are local Codex effort aliases rather than native
+    # Responses API wire efforts. Align with ModelInfo::resolve_reasoning_effort:
+    # Ultra resolves through effective account-first levels; Persistent maps to
+    # "disabled" on profiles that enable the 0.177+ translation.
     reasoning = body.get("reasoning")
-    if (
-        isinstance(reasoning, dict)
-        and str(reasoning.get("effort") or "").strip().lower() == "ultra"
-    ):
-        supported = [
-            str(value or "").strip().lower()
-            for value in (supported_reasoning_efforts or ())
-            if str(value or "").strip()
-        ]
-        target = str(multi_agent_reasoning_effort or "").strip().lower()
-        if ultra_reasoning_effort_fallback and "ultra" in supported:
-            if target not in supported or target == "ultra":
-                target = "max" if "max" in supported else next(
-                    (value for value in reversed(supported) if value != "ultra"),
-                    "medium",
+    if isinstance(reasoning, dict):
+        effort_value = str(reasoning.get("effort") or "").strip().lower()
+        if effort_value == "ultra":
+            supported = [
+                str(value or "").strip().lower()
+                for value in (supported_reasoning_efforts or ())
+                if str(value or "").strip()
+            ]
+            target = str(multi_agent_reasoning_effort or "").strip().lower()
+            if ultra_reasoning_effort_fallback and "ultra" in supported:
+                if target not in supported or target in {"ultra", "persistent"}:
+                    target = "max" if "max" in supported else next(
+                        (
+                            value
+                            for value in reversed(supported)
+                            if value not in {"ultra", "persistent"}
+                        ),
+                        "medium",
+                    )
+            elif "ultra" not in supported or not target or target not in supported:
+                raise ValueError(
+                    "reasoning effort 'ultra' requires explicit model-scoped "
+                    "reasoningEfforts and multiAgentReasoningEffort policy"
                 )
-        elif "ultra" not in supported or not target or target not in supported:
-            raise ValueError(
-                "reasoning effort 'ultra' requires explicit model-scoped "
-                "reasoningEfforts and multiAgentReasoningEffort policy"
-            )
-        reasoning["effort"] = target
+            reasoning["effort"] = target
+        elif persistent_reasoning_effort_disabled and effort_value == "persistent":
+            reasoning["effort"] = "disabled"
 
     # 6) Official full requests with input-prefixed instructions already carry
     # instructions in their developer prefix; incremental WS frames refer to that

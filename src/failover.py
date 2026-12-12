@@ -4050,6 +4050,10 @@ class _WsResponsesTracker:
             self.response_failed = True
             _status, self.stream_error_message = _ws_error_detail(text)
             self.stream_error_code = protocol_errors.extract_error_info(evt)[0]
+            request_failure = protocol_errors.responses_request_failure_info(evt)
+            if request_failure is not None:
+                self.request_failed = True
+                self.stream_error_code, self.stream_error_message = request_failure
             return
         if typ == "response.failed":
             self.response_failed = True

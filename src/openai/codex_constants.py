@@ -65,6 +65,8 @@ class CodexProtocolProfile:
     request_field_policies: Mapping[str, str]
     models: Mapping[str, CodexModelPolicy]
     ultra_reasoning_effort_fallback: bool = False
+    persistent_reasoning_effort_disabled: bool = False
+    responses_installation_id_header: bool = False
     instructions_in_input: bool = False
     omit_empty_lite_tools_prefix: bool = False
     routing_fields_first: bool = False
@@ -395,6 +397,12 @@ def _load_profile(profile_id: str) -> CodexProtocolProfile:
         ultra_reasoning_effort_fallback=bool(
             _optional_capability(protocol, "ultraReasoningEffortFallback")
         ),
+        persistent_reasoning_effort_disabled=bool(
+            _optional_capability(protocol, "persistentReasoningEffortDisabled")
+        ),
+        responses_installation_id_header=bool(
+            _optional_capability(protocol, "responsesInstallationIdHeader")
+        ),
         instructions_in_input=bool(
             _optional_capability(protocol, "instructionsInInput")
         ),
@@ -518,6 +526,72 @@ def codex_responses_websocket_beta(
     provider_config: Mapping[str, Any] | None = None,
 ) -> str:
     return codex_protocol_profile(provider_config).responses_websocket_beta
+
+
+_TRUSTED_OPENAI_API_HOSTS = frozenset({
+    "api.openai.com",
+    "gov.api.openai.com",
+    "us.api.openai.com",
+    "eu.api.openai.com",
+    "au.api.openai.com",
+    "ca.api.openai.com",
+    "jp.api.openai.com",
+    "in.api.openai.com",
+    "sg.api.openai.com",
+    "kr.api.openai.com",
+    "gb.api.openai.com",
+    "ae.api.openai.com",
+    "mtls.api.openai.com",
+    "mtls-us.api.openai.com",
+    "mtls-eu.api.openai.com",
+    "api.openai.org",
+    "api.openai-staging.com",
+    "chatgpt.com",
+    "chat.openai.com",
+    "chatgpt-staging.com",
+})
+_TRUSTED_CHATGPT_SUBDOMAIN_SUFFIXES = (".chatgpt.com", ".chatgpt-staging.com")
+
+
+def is_trusted_openai_api_url(url: str) -> bool:
+    """Match Codex ``is_openai_api_url`` for Responses HTTP/WSS installation headers."""
+    text = str(url or "").strip()
+    if not text:
+        return False
+    try:
+        parsed = urlsplit(text)
+        port = parsed.port
+    except ValueError:
+        return False
+    if parsed.scheme not in {"https", "wss"}:
+        return False
+    if parsed.fragment or "#" in text:
+        return False
+    if parsed.username is not None or parsed.password is not None:
+        return False
+    if port not in (None, 443):
+        return False
+    host = (parsed.hostname or "").lower()
+    if host.endswith("."):
+        host = host[:-1]
+    if not host or host.endswith("."):
+        return False
+    if host in _TRUSTED_OPENAI_API_HOSTS:
+        return True
+    return any(
+        host.endswith(suffix) and len(host) > len(suffix)
+        for suffix in _TRUSTED_CHATGPT_SUBDOMAIN_SUFFIXES
+    )
+
+
+def codex_responses_direct_installation_header(
+    url: str,
+    provider_config: Mapping[str, Any] | None = None,
+) -> bool:
+    """Return True when the active profile sends ``x-codex-installation-id`` on Responses HTTP/WS."""
+    if not codex_protocol_profile(provider_config).responses_installation_id_header:
+        return False
+    return is_trusted_openai_api_url(url)
 
 
 CODEX_ACCOUNT_ROUTING_OVERRIDE_HEADER = "x-openai-account-routing-override"

@@ -1,0 +1,409 @@
+{
+  "schemaVersion": 1,
+  "id": "rust-v0.177.3",
+  "source": {
+    "codexTag": "rust-v0.177.3",
+    "codexCommit": "58a34cdec07973026e933ce8ee6d436df11d22b9",
+    "modelsPath": "codex-rs/models-manager/models.json",
+    "modelsSha256": "46a084eb29fd60c0c70794695f30cf0a427f02622e5c5888001bd010de64d8cb",
+    "filesSha256": {
+      "codex-rs/Cargo.toml": "d871238dfac1cc832fe230fff585848767e7dbaa45e68b3bc6a48055ebe36ed5",
+      "codex-rs/models-manager/models.json": "46a084eb29fd60c0c70794695f30cf0a427f02622e5c5888001bd010de64d8cb",
+      "codex-rs/core/src/client.rs": "efb901e35c08d3f3eb1e474fe28cdca85a90123cb59c54655d73a87b2b031797",
+      "codex-rs/core/src/responses_metadata.rs": "f63cedef186b16120577b168992d89cd61289cac07907ac9cfb4b8852916d50b",
+      "codex-rs/codex-api/src/common.rs": "591b948373a281f6ba1606673333efc24581c2be2f2b921af429b72b0c55bce0",
+      "codex-rs/protocol/src/openai_models.rs": "d445fa7bbe72b1dc157845eb332163b66e5d279ce4a3d9ed6a21e5f42dd820b5",
+      "codex-rs/protocol/src/openai_models/reasoning_effort.rs": "62089cb92996bb0030d4a219a6ba06b3bcf8f2f45e95ef7204bc8632d07ea08d"
+    },
+    "baselineProfilesSha256": {
+      "rust-v0.169.0": "46e17e18abac9e1a2bcfd7fc9b2aee0f7178473c1bf868c5891d75b81b4859e9"
+    },
+    "modelProfileHashEncoding": "UTF-8 JSON, sorted keys, compact separators, ensure_ascii=false",
+    "instructions": "literal model_messages.instructions_template (no personality interpolation)",
+    "ultra": "ModelInfo::resolve_reasoning_effort: valid multi_agent_reasoning_effort, else max, else last non-ultra, else medium",
+    "persistent": "ModelInfo::resolve_reasoning_effort: persistent -> disabled"
+  },
+  "clientVersion": "0.177.3",
+  "identity": {
+    "originator": "codex_cli_rs",
+    "userAgent": "codex_cli_rs/0.177.3 (Unknown unknown; unknown) unknown"
+  },
+  "protocol": {
+    "backendBaseUrl": "https://chatgpt.com/backend-api/codex",
+    "realtimeWebsocketBaseUrl": "https://api.openai.com",
+    "responsesWebsocketBeta": "responses_websockets=2026-02-06",
+    "requestFieldPolicies": {
+      "max_output_tokens": "unsupported",
+      "max_completion_tokens": "unsupported",
+      "max_tokens": "unsupported",
+      "temperature": "unsupported",
+      "top_p": "unsupported",
+      "frequency_penalty": "unsupported",
+      "presence_penalty": "unsupported",
+      "prompt_cache_retention": "unsupported",
+      "prompt_cache_options": "passthrough"
+    },
+    "ultraReasoningEffortFallback": true,
+    "instructionsInInput": true,
+    "omitEmptyLiteToolsPrefix": true,
+    "routingFieldsFirst": true,
+    "responsesWebsocketMaxFrameBytes": 1048576,
+    "persistentReasoningEffortDisabled": true,
+    "responsesInstallationIdHeader": true
+  },
+  "models": {
+    "gpt-6.3-astra": {
+      "minimalClientVersion": "0.177.0",
+      "useResponsesLite": true,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra",
+        "persistent"
+      ],
+      "defaultReasoningEffort": "low",
+      "supportVerbosity": true,
+      "defaultVerbosity": "low",
+      "supportsReasoningSummaryParameter": true,
+      "multiAgentReasoningEffort": "xhigh",
+      "baseInstructionsFile": "rust-v0.177.3/gpt-6.3-astra-base-instructions.txt",
+      "baseInstructionsSha256": "6e6fec53f844610a8e2283eb363f6796ac96ae04a6ac9cdbaab04edc1b968655",
+      "sourceCodexTag": "rust-v0.177.3",
+      "sourceModelProfileSha256": "f018ebb6fe10a8083d7f69d6af7050b9ee318303f6704a3d3b575fb98888e4b6"
+    },
+    "gpt-6.2-sol": {
+      "minimalClientVersion": "0.166.0",
+      "useResponsesLite": true,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "defaultReasoningEffort": "low",
+      "supportVerbosity": true,
+      "defaultVerbosity": "low",
+      "supportsReasoningSummaryParameter": true,
+      "multiAgentReasoningEffort": "xhigh",
+      "baseInstructionsFile": "rust-v0.177.3/gpt-6.2-sol-base-instructions.txt",
+      "baseInstructionsSha256": "aa47d2dee261594c4944241b646088730d74d87afa4da8d2da0554540a5e7623",
+      "sourceCodexTag": "rust-v0.177.3",
+      "sourceModelProfileSha256": "07cce7379383c9aa0b83d92135181b752e3e73ed18bed41fa56086aa18224125"
+    },
+    "gpt-6.2-astra": {
+      "minimalClientVersion": "0.166.0",
+      "useResponsesLite": true,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "defaultReasoningEffort": "low",
+      "supportVerbosity": true,
+      "defaultVerbosity": "low",
+      "supportsReasoningSummaryParameter": true,
+      "multiAgentReasoningEffort": "xhigh",
+      "baseInstructionsFile": "rust-v0.177.3/gpt-6.2-astra-base-instructions.txt",
+      "baseInstructionsSha256": "aa47d2dee261594c4944241b646088730d74d87afa4da8d2da0554540a5e7623",
+      "sourceCodexTag": "rust-v0.177.3",
+      "sourceModelProfileSha256": "94ed6c6a9a2cb3f16da9705c6af23564664fd3eb82bd65fcbfc176f6417b61f2"
+    },
+    "gpt-6-astra": {
+      "minimalClientVersion": "0.153.0",
+      "useResponsesLite": true,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "defaultReasoningEffort": "low",
+      "supportVerbosity": true,
+      "defaultVerbosity": "low",
+      "supportsReasoningSummaryParameter": true,
+      "multiAgentReasoningEffort": "xhigh",
+      "baseInstructionsFile": "rust-v0.177.3/gpt-6-astra-base-instructions.txt",
+      "baseInstructionsSha256": "4ddce5803b638f01342f657002289d1307634c677df840eeefdd4bc5b451276d",
+      "sourceCodexTag": "rust-v0.177.3",
+      "sourceModelProfileSha256": "5e166f64d24e583ff77baf626318bffbe7cdafa43825d73fc11ff8a3e6de3d96"
+    },
+    "gpt-6.1-sol": {
+      "minimalClientVersion": "0.153.0",
+      "useResponsesLite": true,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "defaultReasoningEffort": "low",
+      "supportVerbosity": true,
+      "defaultVerbosity": "low",
+      "supportsReasoningSummaryParameter": true,
+      "multiAgentReasoningEffort": "xhigh",
+      "baseInstructionsFile": "rust-v0.177.3/gpt-6.1-sol-base-instructions.txt",
+      "baseInstructionsSha256": "d12e6dbdfd4a4ddb26a1f6048b69a32b8b32f74e4add9791d1dff7f4cac0b032",
+      "sourceCodexTag": "rust-v0.177.3",
+      "sourceModelProfileSha256": "5f7b13989a3cae0873b27749d44c4578f968389aff0edc1bf158ad08f759ff6a"
+    },
+    "gpt-6.1-terra": {
+      "minimalClientVersion": "0.153.0",
+      "useResponsesLite": true,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "defaultReasoningEffort": "low",
+      "supportVerbosity": true,
+      "defaultVerbosity": "low",
+      "supportsReasoningSummaryParameter": true,
+      "multiAgentReasoningEffort": "xhigh",
+      "baseInstructionsFile": "rust-v0.177.3/gpt-6.1-terra-base-instructions.txt",
+      "baseInstructionsSha256": "4ddce5803b638f01342f657002289d1307634c677df840eeefdd4bc5b451276d",
+      "sourceCodexTag": "rust-v0.177.3",
+      "sourceModelProfileSha256": "dc2fcd6d1b841bc3bc7f8873e0520ee7dd21a071f916fad6cf10047da7e806be"
+    },
+    "gpt-6-sol": {
+      "minimalClientVersion": "0.155.0",
+      "useResponsesLite": true,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "defaultReasoningEffort": "medium",
+      "supportVerbosity": true,
+      "defaultVerbosity": "low",
+      "supportsReasoningSummaryParameter": true,
+      "multiAgentReasoningEffort": null,
+      "baseInstructionsFile": "rust-v0.177.3/gpt-6-sol-base-instructions.txt",
+      "baseInstructionsSha256": "a8567d97e0fb03f19942650430e0905fd2e092f102e8d98c03fc1b89995619c2",
+      "sourceCodexTag": "rust-v0.177.3",
+      "sourceModelProfileSha256": "e1539dab2e2a85d89878b8210f74774553321fd389f69609dc0b9ba11ade3547"
+    },
+    "gpt-6-luna": {
+      "minimalClientVersion": "0.155.0",
+      "useResponsesLite": true,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "defaultReasoningEffort": "medium",
+      "supportVerbosity": true,
+      "defaultVerbosity": "low",
+      "supportsReasoningSummaryParameter": true,
+      "multiAgentReasoningEffort": null,
+      "baseInstructionsFile": "rust-v0.177.3/gpt-6-luna-base-instructions.txt",
+      "baseInstructionsSha256": "e52174f354e3970ad8de5935fff8d04ddf2890a35659283d163befb56490198c",
+      "sourceCodexTag": "rust-v0.177.3",
+      "sourceModelProfileSha256": "4c07f4418c7a603544e60164a4636ba40741626bb24f12ff797e1f21095fe2d9"
+    },
+    "gpt-5.6-sol": {
+      "minimalClientVersion": "0.144.0",
+      "useResponsesLite": true,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "defaultReasoningEffort": "low",
+      "supportVerbosity": true,
+      "defaultVerbosity": "low",
+      "supportsReasoningSummaryParameter": true,
+      "multiAgentReasoningEffort": null,
+      "baseInstructionsFile": "rust-v0.177.3/gpt-5.6-sol-base-instructions.txt",
+      "baseInstructionsSha256": "a91357a1cd2727a0be06d461248d6e3a7274746e38108f548a3adf2cc2430415",
+      "sourceCodexTag": "rust-v0.177.3",
+      "sourceModelProfileSha256": "24ebfd2788a13a596ff2a1e995fa6958df374a4c4f169e998a90d1d8e14a9668"
+    },
+    "gpt-5.6-terra": {
+      "minimalClientVersion": "0.144.0",
+      "useResponsesLite": true,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "defaultReasoningEffort": "medium",
+      "supportVerbosity": true,
+      "defaultVerbosity": "low",
+      "supportsReasoningSummaryParameter": true,
+      "multiAgentReasoningEffort": null,
+      "baseInstructionsFile": "rust-v0.177.3/gpt-5.6-terra-base-instructions.txt",
+      "baseInstructionsSha256": "a91357a1cd2727a0be06d461248d6e3a7274746e38108f548a3adf2cc2430415",
+      "sourceCodexTag": "rust-v0.177.3",
+      "sourceModelProfileSha256": "95113ed12e8ea6e0d21e2a1a291847631de279e79c14e833c806e18e843baef4"
+    },
+    "gpt-5.6-luna": {
+      "minimalClientVersion": "0.144.0",
+      "useResponsesLite": true,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "defaultReasoningEffort": "medium",
+      "supportVerbosity": true,
+      "defaultVerbosity": "low",
+      "supportsReasoningSummaryParameter": true,
+      "multiAgentReasoningEffort": null,
+      "baseInstructionsFile": "rust-v0.177.3/gpt-5.6-luna-base-instructions.txt",
+      "baseInstructionsSha256": "a91357a1cd2727a0be06d461248d6e3a7274746e38108f548a3adf2cc2430415",
+      "sourceCodexTag": "rust-v0.177.3",
+      "sourceModelProfileSha256": "a63d99e8658f79c48eec00d844598a2079678b2156e87c2c26eee40cc920bd46"
+    },
+    "gpt-daybreak-blue-latest": {
+      "minimalClientVersion": "0.144.0",
+      "useResponsesLite": true,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "defaultReasoningEffort": "low",
+      "supportVerbosity": true,
+      "defaultVerbosity": "low",
+      "supportsReasoningSummaryParameter": true,
+      "baseInstructionsFile": "rust-v0.177.3/gpt-daybreak-blue-latest-base-instructions.txt",
+      "baseInstructionsSha256": "a91357a1cd2727a0be06d461248d6e3a7274746e38108f548a3adf2cc2430415",
+      "sourceCodexTag": "rust-v0.177.3",
+      "sourceModelProfileSha256": "7f16cb5d0a7292f32935dd782a69fa90d42df934b5ff20b3d09df0721e3f7455"
+    },
+    "gpt-daybreak-red-latest": {
+      "minimalClientVersion": "0.142.2",
+      "useResponsesLite": true,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "defaultReasoningEffort": "medium",
+      "supportVerbosity": true,
+      "defaultVerbosity": "high",
+      "supportsReasoningSummaryParameter": true,
+      "baseInstructionsFile": "rust-v0.177.3/gpt-daybreak-red-latest-base-instructions.txt",
+      "baseInstructionsSha256": "0972574f9d43b6c30321624b9ba5eec3a47db32251b7ba6d94807bf5295170e3",
+      "sourceCodexTag": "rust-v0.177.3",
+      "sourceModelProfileSha256": "b6e5b041911d2853da531d1b41a75c13ec88ea79614a6b594e95ec36a41242e1"
+    },
+    "gpt-5.5": {
+      "minimalClientVersion": "0.124.0",
+      "useResponsesLite": false,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "defaultReasoningEffort": "medium",
+      "supportVerbosity": true,
+      "defaultVerbosity": "low",
+      "supportsReasoningSummaryParameter": true,
+      "multiAgentReasoningEffort": null,
+      "baseInstructionsFile": "rust-v0.177.3/gpt-5.5-base-instructions.txt",
+      "baseInstructionsSha256": "2351631dfc5644dc5a45eaaca4139475bd02810ee6cb792d058b551559b3242e",
+      "sourceCodexTag": "rust-v0.177.3",
+      "sourceModelProfileSha256": "6f0654097feb5cbebf3a7219ebae2c3140815941861981a4304c64c8b04fab89"
+    },
+    "codex-auto-review": {
+      "minimalClientVersion": "0.98.0",
+      "useResponsesLite": true,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "defaultReasoningEffort": "medium",
+      "supportVerbosity": true,
+      "defaultVerbosity": "low",
+      "supportsReasoningSummaryParameter": true,
+      "multiAgentReasoningEffort": null,
+      "baseInstructionsFile": "rust-v0.177.3/codex-auto-review-base-instructions.txt",
+      "baseInstructionsSha256": "a91357a1cd2727a0be06d461248d6e3a7274746e38108f548a3adf2cc2430415",
+      "sourceCodexTag": "rust-v0.177.3",
+      "sourceModelProfileSha256": "b2e4f9617ebff1d19aa1ae5bc551d6359f1c1c3eb0fc966334c6a83e134c1240"
+    },
+    "gpt-5.4": {
+      "minimalClientVersion": "0.98.0",
+      "useResponsesLite": false,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "defaultReasoningEffort": "medium",
+      "supportVerbosity": true,
+      "defaultVerbosity": "low",
+      "supportsReasoningSummaryParameter": true,
+      "baseInstructionsFile": "rust-v0.157.0-alpha.10/gpt-5.4-base-instructions.txt",
+      "baseInstructionsSha256": "f8c4032f78fdb19b46f468239c5dc757f745fbb10520e64e1e4afbf747e52fb8",
+      "sourceCodexTag": "rust-v0.157.0-alpha.10",
+      "sourceModelProfileSha256": "e0bea42a4212d1797aa59b525c7bd4fc026833becd51f71a94938779c89bf9b1"
+    },
+    "gpt-5.4-mini": {
+      "minimalClientVersion": "0.98.0",
+      "useResponsesLite": false,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "defaultReasoningEffort": "medium",
+      "defaultVerbosity": "medium",
+      "sourceCodexTag": "rust-v0.153.4"
+    },
+    "gpt-5.2": {
+      "minimalClientVersion": "0.0.1",
+      "useResponsesLite": false,
+      "reasoningEfforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "defaultReasoningEffort": "medium",
+      "defaultVerbosity": "low",
+      "sourceCodexTag": "rust-v0.153.4"
+    }
+  }
+}

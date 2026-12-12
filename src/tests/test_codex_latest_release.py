@@ -20,9 +20,10 @@ from src.openai import codex_constants as constants, codex_identity
 from src.openai.responses_ws_runtime import build_oauth_responses_ws_frame
 from src.state_store import StateStore
 
-VERSION = "0.169.0"
+VERSION = "0.177.3"
 PROFILE = f"rust-v{VERSION}"
 OLD = {"codexCliVersion": "0.159.0", "codexProtocolProfile": "rust-v0.159.0"}
+PREV = {"codexCliVersion": "0.169.0", "codexProtocolProfile": "rust-v0.169.0"}
 ROOT = Path(__file__).parents[2]
 PROFILES = ROOT / "src/openai/codex_profiles"
 
@@ -70,7 +71,7 @@ def load(provider=None, accounts=None, *, legacy=False):
 
 @pytest.mark.parametrize("auto", [None, True, False])
 @pytest.mark.parametrize("legacy", [False, True])
-@pytest.mark.parametrize("old_version", ["0.153.4", "0.157.0-alpha.10", "0.159.0"])
+@pytest.mark.parametrize("old_version", ["0.153.4", "0.157.0-alpha.10", "0.159.0", "0.169.0"])
 def test_existing_config_upgrades_or_pins_without_rotating_identity(auto, legacy, monkeypatch, old_version):
     previous = {"codexCliVersion": old_version, "codexProtocolProfile": f"rust-v{old_version}"}
     provider = dict(previous)
@@ -123,12 +124,12 @@ def test_latest_profile_packaged_hashes_and_baselines():
     profile = constants.current_codex_protocol_profile()
     assert (profile.profile_id, profile.client_version) == (PROFILE, VERSION)
     manifest = json.loads((PROFILES / f"{PROFILE}.json").read_text())
-    assert manifest["source"]["codexCommit"] == "d32063f96c2dff1dc96af839b3952abb6acfeda4"
-    baseline_raw = (PROFILES / "rust-v0.159.0.json").read_bytes()
-    assert hashlib.sha256(baseline_raw).hexdigest() == manifest["source"]["baselineProfilesSha256"]["rust-v0.159.0"]
+    assert manifest["source"]["codexCommit"] == "58a34cdec07973026e933ce8ee6d436df11d22b9"
+    baseline_raw = (PROFILES / "rust-v0.169.0.json").read_bytes()
+    assert hashlib.sha256(baseline_raw).hexdigest() == manifest["source"]["baselineProfilesSha256"]["rust-v0.169.0"]
     fresh = {model for model, row in manifest["models"].items() if row["sourceCodexTag"] == PROFILE}
-    assert len(fresh) == 12
-    assert {"gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna"} <= fresh
+    assert len(fresh) == 15
+    assert {"gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna"} <= fresh
     for model in fresh:
         row = manifest["models"][model]
         raw = (PROFILES / row["baseInstructionsFile"]).read_bytes()
@@ -138,9 +139,8 @@ def test_latest_profile_packaged_hashes_and_baselines():
     old = json.loads(baseline_raw)
     for model in set(manifest["models"]) - fresh:
         assert manifest["models"][model] == old["models"][model]
-    # Runtime behavior stays account-first; new remote IDs need no static row.
-    assert profile.model_policy("gpt-6.2-sol") is None
-    assert profile.model_policy("gpt-6.2-astra") is None
+    # Runtime behavior stays account-first; future remote IDs need no static row.
+    assert profile.model_policy("gpt-6.4-remote") is None
 
 
 def test_latest_profile_matches_authoritative_release_source():
@@ -164,12 +164,12 @@ def test_latest_profile_matches_authoritative_release_source():
 
 
 @pytest.mark.parametrize("current,minimum,expected", [
-    (VERSION, "0.166.0", True), ("0.159.0", "0.166.0", False),
-    (VERSION, "0.169.0", True), (VERSION, "0.169.0-alpha.11", True),
-    (VERSION, "0.170.0-alpha.1", False), (VERSION, VERSION, True),
+    (VERSION, "0.177.0", True), ("0.169.0", "0.177.0", False),
+    (VERSION, "0.177.3", True), (VERSION, "0.177.3-alpha.11", True),
+    (VERSION, "0.178.0-alpha.1", False), (VERSION, VERSION, True),
     ("0.157.0-alpha.10", "0.157.0", False),
     ("0.157.0-alpha.10", "0.157.0-alpha.11", False),
-    ("0.169.0+build.1", VERSION, True), ("0.157.0-alpha.01", VERSION, None),
+    ("0.177.3+build.1", VERSION, True), ("0.157.0-alpha.01", VERSION, None),
     ("0.157.0-alpha..1", VERSION, None), ("01.157.0", VERSION, None),
 ])
 def test_semver_release_and_prerelease_gates(current, minimum, expected):
@@ -201,7 +201,7 @@ async def request(monkeypatch, model, body=None, *, pin=False, records=None, tra
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("transport", ["http", "websocket"])
-@pytest.mark.parametrize("model,lite,effort", [("gpt-6.1-sol", True, "low"), ("gpt-6-sol", True, "medium"), ("gpt-6-luna", True, "medium"), ("gpt-6-astra", True, "low"), ("gpt-5.4", False, "medium")])
+@pytest.mark.parametrize("model,lite,effort", [("gpt-6.3-astra", True, "low"), ("gpt-6.2-sol", True, "low"), ("gpt-6.1-sol", True, "low"), ("gpt-6-sol", True, "medium"), ("gpt-6-luna", True, "medium"), ("gpt-6-astra", True, "low"), ("gpt-5.4", False, "medium")])
 async def test_latest_source_models_real_http_ws_shape(monkeypatch, transport, model, lite, effort):
     req, body = await request(monkeypatch, model, {
         "temperature": 0.7, "max_output_tokens": 123,
@@ -217,6 +217,7 @@ async def test_latest_source_models_real_http_ws_shape(monkeypatch, transport, m
     metadata = body["client_metadata"]
     assert metadata["thread_id"] == headers["thread-id"] == body["prompt_cache_key"]
     assert uuid.UUID(metadata["x-codex-installation-id"]).version == 4
+    assert headers["x-codex-installation-id"] == metadata["x-codex-installation-id"]
     base = constants.current_codex_protocol_profile().model_policy(model).base_instructions
     if lite:
         assert "instructions" not in body and "tools" not in body
@@ -244,11 +245,18 @@ async def test_latest_source_models_real_http_ws_shape(monkeypatch, transport, m
 @pytest.mark.asyncio
 @pytest.mark.parametrize("transport", ["http", "websocket"])
 async def test_new_model_minimum_passes_current_but_rejects_old_pin(monkeypatch, transport):
-    records = [{"id": "gpt-6.2-sol", "useResponsesLite": True, "minimalClientVersion": "0.166.0"}]
-    _, body = await request(monkeypatch, "gpt-6.2-sol", records=records, transport=transport)
-    assert body["model"] == "gpt-6.2-sol"
+    records = [{"id": "gpt-6.3-astra", "useResponsesLite": True, "minimalClientVersion": "0.177.0"}]
+    _, body = await request(monkeypatch, "gpt-6.3-astra", records=records, transport=transport)
+    assert body["model"] == "gpt-6.3-astra"
+    loaded = load({**PREV, "codexProfileAutoUpdate": False}, [account("gpt-6.3-astra", records)])
+    acc = loaded["oauthAccounts"][0]
+    async def token(key): return "test-access"
+    monkeypatch.setattr(oauth_manager, "ensure_valid_token", token)
     with pytest.raises(Exception, match="below model .* minimum") as error:
-        await request(monkeypatch, "gpt-6.2-sol", records=records, pin=True, transport=transport)
+        await OpenAIOAuthChannel(acc).build_upstream_request(
+            {"model": "gpt-6.3-astra", "input": "hello", "prompt_cache_key": "release-thread"},
+            "gpt-6.3-astra", ingress_protocol="responses", responses_transport=transport,
+        )
     assert error.value.scope == "candidate"
 
 
@@ -295,7 +303,7 @@ async def test_latest_ultra_uses_effective_catalog_not_static_profile(monkeypatc
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("old_version", ["0.153.4", "0.157.0-alpha.10", "0.159.0"])
+@pytest.mark.parametrize("old_version", ["0.153.4", "0.157.0-alpha.10", "0.159.0", "0.169.0"])
 @pytest.mark.parametrize("transport", ["http", "websocket"])
 @pytest.mark.parametrize("service_tier", [None, "ultrafast"])
 async def test_upgrade_refreshes_fresh_old_catalog_and_routes_remote_sol(
@@ -303,9 +311,9 @@ async def test_upgrade_refreshes_fresh_old_catalog_and_routes_remote_sol(
 ):
     from src import model_pricing
 
-    model = "gpt-6.2-sol"
+    model = "gpt-6.4-remote"
     old_profile = f"rust-v{old_version}"
-    acc = account("gpt-6.1-sol", [{"id": "gpt-6.1-sol", "useResponsesLite": True}])
+    acc = account("gpt-6.2-sol", [{"id": "gpt-6.2-sol", "useResponsesLite": True}])
     acc["account_model_catalog"].update(schema=2, clientVersion=old_version.split("-", 1)[0])
     acc.update(last_model_sync=datetime.now(timezone.utc).isoformat(),
                last_model_sync_client_version=old_version, last_model_sync_profile=old_profile,
@@ -327,10 +335,10 @@ async def test_upgrade_refreshes_fresh_old_catalog_and_routes_remote_sol(
         def json(self):
             return {"models": [{
                 "slug": model, "visibility": "list", "use_responses_lite": True,
-                "minimal_client_version": "0.166.0", "context_window": 500000,
+                "minimal_client_version": "0.177.0", "context_window": 272000,
                 "max_context_window": 872000, "default_reasoning_level": "low",
                 "input_modalities": ["text", "image", "audio"],
-                "supported_reasoning_levels": [{"effort": e} for e in ("low", "medium", "high", "xhigh", "max", "ultra")],
+                "supported_reasoning_levels": [{"effort": e} for e in ("low", "medium", "high", "xhigh", "max", "ultra", "persistent")],
                 "multi_agent_reasoning_effort": "xhigh",
                 "service_tiers": [{"id": "priority", "name": "Fast"}, {"id": "ultrafast", "name": "Ultrafast"}],
             }]}
@@ -347,7 +355,7 @@ async def test_upgrade_refreshes_fresh_old_catalog_and_routes_remote_sol(
     monkeypatch.setattr(model_pricing, "refresh_metadata_after_model_sync", refresh_metadata)
     results = await oauth_manager.oauth_model_sync_once(notify_changes=False)
     assert len(results) == 1 and results[0]["action"] == "updated"
-    assert calls[0][0].endswith("client_version=0.169.0")
+    assert calls[0][0].endswith("client_version=0.177.3")
     assert "If-None-Match" not in calls[0][1]["headers"]
     config.reload()
     saved = config.get()["oauthAccounts"][0]
@@ -526,3 +534,276 @@ async def test_fragmented_ws_message_reassembles_byte_identical():
             await client.send(codex_ws_message(payload))
             await client.close()
     assert received == [payload]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("transport", ["http", "websocket"])
+async def test_persistent_reasoning_effort_maps_to_disabled_on_latest_profile_only(monkeypatch, transport):
+    _, latest = await request(
+        monkeypatch, "gpt-6.3-astra", {"reasoning": {"effort": "persistent"}}, transport=transport,
+    )
+    assert latest["reasoning"]["effort"] == "disabled"
+    # Ultra fallback must never land on persistent when max is absent.
+    _, ultra = await request(
+        monkeypatch,
+        "catalog-ultra-persistent",
+        {"reasoning": {"effort": "ultra"}},
+        records=[{
+            "id": "catalog-ultra-persistent",
+            "useResponsesLite": False,
+            "reasoningEfforts": ["low", "high", "ultra", "persistent"],
+            "multiAgentReasoningEffort": None,
+        }],
+        transport=transport,
+    )
+    assert ultra["reasoning"]["effort"] == "high"
+    # Pinned 0.169.0 keeps its audited behavior without enabling 0.177+ translation.
+    loaded = load({**PREV, "codexProfileAutoUpdate": False}, [account("gpt-6-astra")])
+    acc = loaded["oauthAccounts"][0]
+    async def token(key): return "test-access"
+    monkeypatch.setattr(oauth_manager, "ensure_valid_token", token)
+    channel = OpenAIOAuthChannel(acc)
+    req = await channel.build_upstream_request(
+        {"model": "gpt-6-astra", "input": "hello", "prompt_cache_key": "release-thread",
+         "reasoning": {"effort": "persistent"}},
+        "gpt-6-astra", ingress_protocol="responses", responses_transport=transport,
+    )
+    pinned_body = json.loads(req.body)
+    if transport == "websocket":
+        pinned_body = build_oauth_responses_ws_frame(pinned_body, "gpt-6-astra", channel=channel)
+    assert pinned_body["reasoning"]["effort"] == "persistent"
+
+
+@pytest.mark.asyncio
+async def test_responses_installation_id_header_follows_trusted_endpoint_and_profile(monkeypatch):
+    from src.openai.responses_ws_runtime import prepare_oauth_responses_ws_request_parts
+
+    async def token(key): return "test-access"
+    monkeypatch.setattr(oauth_manager, "ensure_valid_token", token)
+
+    # Latest 0.177.3 sends x-codex-installation-id on trusted OpenAI/ChatGPT HTTP & WS endpoints.
+    loaded = load({**PREV, "codexProfileAutoUpdate": True}, [account("gpt-6.3-astra")])
+    channel = OpenAIOAuthChannel(loaded["oauthAccounts"][0])
+    req = await channel.build_upstream_request(
+        {"model": "gpt-6.3-astra", "input": "hello", "prompt_cache_key": "release-thread"},
+        "gpt-6.3-astra", ingress_protocol="responses", responses_transport="http",
+    )
+    installation_id = channel.codex_device_installation_id
+    assert req.headers["x-codex-installation-id"] == installation_id
+    ws_url, ws_headers, _, _ = prepare_oauth_responses_ws_request_parts(
+        req, {"model": "gpt-6.3-astra", "input": "hello"}, "gpt-6.3-astra", channel=channel,
+    )
+    assert ws_url.startswith("wss://chatgpt.com/")
+    assert ws_headers["x-codex-installation-id"] == installation_id
+
+    # Custom/untrusted relay URLs must not receive the direct header.
+    loaded_custom = load(
+        {"codexProfileAutoUpdate": True, "codexUpstreamUrl": "https://relay.example.test/codex/responses"},
+        [account("gpt-6.3-astra")],
+    )
+    custom_channel = OpenAIOAuthChannel(loaded_custom["oauthAccounts"][0])
+    custom_req = await custom_channel.build_upstream_request(
+        {"model": "gpt-6.3-astra", "input": "hello", "prompt_cache_key": "release-thread"},
+        "gpt-6.3-astra", ingress_protocol="responses", responses_transport="http",
+    )
+    assert "x-codex-installation-id" not in custom_req.headers
+    _, custom_ws_headers, _, _ = prepare_oauth_responses_ws_request_parts(
+        custom_req, {"model": "gpt-6.3-astra", "input": "hello"}, "gpt-6.3-astra", channel=custom_channel,
+    )
+    assert "x-codex-installation-id" not in custom_ws_headers
+
+    # Pinned 0.169.0 omits the direct header even on chatgpt.com.
+    loaded_pinned = load({**PREV, "codexProfileAutoUpdate": False}, [account("gpt-6-astra")])
+    pinned_channel = OpenAIOAuthChannel(loaded_pinned["oauthAccounts"][0])
+    pinned_req = await pinned_channel.build_upstream_request(
+        {"model": "gpt-6-astra", "input": "hello", "prompt_cache_key": "release-thread"},
+        "gpt-6-astra", ingress_protocol="responses", responses_transport="http",
+    )
+    assert "x-codex-installation-id" not in pinned_req.headers
+    _, pinned_ws_headers, _, _ = prepare_oauth_responses_ws_request_parts(
+        pinned_req, {"model": "gpt-6-astra", "input": "hello"}, "gpt-6-astra", channel=pinned_channel,
+    )
+    assert "x-codex-installation-id" not in pinned_ws_headers
+    assert constants.is_trusted_openai_api_url("https://gov.chatgpt.com/backend-api/codex/responses")
+    assert constants.is_trusted_openai_api_url("wss://chatgpt.com/backend-api/codex/responses")
+    assert not constants.is_trusted_openai_api_url("http://chatgpt.com/backend-api/codex/responses")
+    assert not constants.is_trusted_openai_api_url("https://chatgpt.com:8443/backend-api/codex/responses")
+    assert not constants.is_trusted_openai_api_url("https://evilchatgpt.com/backend-api/codex/responses")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("transport", ["http", "websocket"])
+async def test_codex_input_audio_end_to_end_http_ws_and_tool_outputs(monkeypatch, transport):
+    from src.openai.transform import guard, responses_to_chat
+
+    # 1) Responses ingress: native audio_url (with alias normalization), nested input_audio,
+    #    flat data/format, and function_call_output list audio.
+    _, body = await request(monkeypatch, "gpt-6.3-astra", {
+        "input": [
+            {
+                "type": "message",
+                "role": "user",
+                "content": [
+                    {"type": "input_text", "text": "listen"},
+                    {"type": "input_audio", "audio_url": "data:audio/x-wav;base64,QQ=="},
+                    {"type": "input_audio", "input_audio": {"data": "Qg==", "format": "mp3"}},
+                    {"type": "input_audio", "data": "Qw==", "format": "m4a"},
+                ],
+            },
+            {"type": "function_call", "call_id": "call-audio", "name": "record", "arguments": "{}"},
+            {
+                "type": "function_call_output",
+                "call_id": "call-audio",
+                "output": [
+                    {"type": "input_text", "text": "clip"},
+                    {"type": "input_audio", "input_audio": {"data": "RA==", "format": "ogg"}},
+                ],
+            },
+        ],
+    }, transport=transport)
+    user_msg = [item for item in body["input"] if item.get("role") == "user"][0]
+    assert user_msg["content"] == [
+        {"type": "input_text", "text": "listen"},
+        {"type": "input_audio", "audio_url": "data:audio/wav;base64,QQ=="},
+        {"type": "input_audio", "audio_url": "data:audio/mpeg;base64,Qg=="},
+        {"type": "input_audio", "audio_url": "data:audio/mp4;base64,Qw=="},
+    ]
+    tool_out = [item for item in body["input"] if item.get("type") == "function_call_output"][0]
+    assert tool_out["output"] == [
+        {"type": "input_text", "text": "clip"},
+        {"type": "input_audio", "audio_url": "data:audio/ogg;base64,RA=="},
+    ]
+
+    # 2) Chat Completions ingress -> Codex OAuth normalizes input_audio to audio_url
+    #    on both HTTP and HTTP-to-WS upstream transport.
+    from src.openai.responses_ws_runtime import prepare_oauth_responses_ws_request_parts
+    loaded = load({**PREV, "codexProfileAutoUpdate": True}, [account("gpt-6.3-astra")])
+    async def token(key): return "test-access"
+    monkeypatch.setattr(oauth_manager, "ensure_valid_token", token)
+    channel = OpenAIOAuthChannel(loaded["oauthAccounts"][0])
+    chat_body = {
+        "model": "gpt-6.3-astra",
+        "messages": [{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "transcribe"},
+                {"type": "input_audio", "input_audio": {"data": "AAAA", "format": "mp3"}},
+            ],
+        }],
+    }
+    chat_req = await channel.build_upstream_request(
+        chat_body,
+        "gpt-6.3-astra",
+        ingress_protocol="chat",
+        responses_transport="http",
+    )
+    if transport == "websocket":
+        _, _, ws_frame, _ = prepare_oauth_responses_ws_request_parts(
+            chat_req, chat_body, "gpt-6.3-astra", channel=channel,
+        )
+        chat_payload = json.loads(ws_frame)
+    else:
+        chat_payload = json.loads(chat_req.body)
+    chat_user = [item for item in chat_payload["input"] if item.get("role") == "user"][0]
+    assert chat_user["content"] == [
+        {"type": "input_text", "text": "transcribe"},
+        {"type": "input_audio", "audio_url": "data:audio/mpeg;base64,AAAA"},
+    ]
+
+    # 3) Reverse bridge Responses (audio_url) -> Chat ({data, format}).
+    chat_back = responses_to_chat.translate_request({
+        "model": "gpt-6.3-astra",
+        "input": [{
+            "type": "message",
+            "role": "user",
+            "content": [{"type": "input_audio", "audio_url": "data:audio/mpeg;base64,AAAA"}],
+        }],
+    })
+    assert chat_back["messages"][0]["content"] == [
+        {"type": "input_audio", "input_audio": {"data": "AAAA", "format": "mp3"}},
+    ]
+
+    # 4) file_id-backed audio and empty input_audio still fail closed.
+    with pytest.raises(ValueError, match="input_audio.file_id"):
+        await channel.build_upstream_request(
+            {"model": "gpt-6.3-astra", "input": [{
+                "type": "message", "role": "user",
+                "content": [{"type": "input_audio", "file_id": "file_123"}],
+            }]},
+            "gpt-6.3-astra", ingress_protocol="responses", responses_transport=transport,
+        )
+    with pytest.raises(guard.GuardError, match="audio_url or input_audio.data"):
+        await channel.build_upstream_request(
+            {"model": "gpt-6.3-astra", "input": [{
+                "type": "message", "role": "user",
+                "content": [{"type": "input_audio", "input_audio": {}}],
+            }]},
+            "gpt-6.3-astra", ingress_protocol="responses", responses_transport=transport,
+        )
+
+
+def test_codex_0177_error_classification_and_retry_advice():
+    from types import SimpleNamespace
+    from src.failover import _WsResponsesTracker
+    from src.openai.recovery import capture_error_advice
+    from src.openai.responses_ws import _WsTracker
+    from src.protocols import errors as protocol_errors, runtime as protocol_runtime
+
+    # 1) api_key_spend_limit_exceeded -> quota exhausted (429 and statusless)
+    spend_result = SimpleNamespace(http_status=429, error_code=None, error_detail=None, full_response_text=None)
+    capture_error_advice(
+        spend_result,
+        payload={"type": "error", "error": {"code": "api_key_spend_limit_exceeded", "message": "Spend limit reached"}},
+        codex=True,
+    )
+    assert spend_result.error_advice.kind == "quota"
+    assert spend_result.error_code == "api_key_spend_limit_exceeded"
+    quota_info = protocol_runtime.bounded_account_quota_error(
+        SimpleNamespace(
+            http_status=429,
+            error_code="api_key_spend_limit_exceeded",
+            error_detail='{"error":{"code":"api_key_spend_limit_exceeded","message":"Spend limit reached"}}',
+            full_response_text="",
+        )
+    )
+    assert quota_info is not None and quota_info["classification"] == "quota_exhausted"
+
+    # 2) policy_capacity_unavailable with error.headers Retry-After -> overloaded + retry delay
+    cap_result = SimpleNamespace(
+        http_status=503, error_code=None, error_detail=None, full_response_text=None,
+        outcome="stream_upstream_error", success=False, stream_started=False,
+    )
+    payload = {
+        "type": "error",
+        "error": {
+            "code": "policy_capacity_unavailable",
+            "message": "Capacity temporarily unavailable",
+            "headers": {"Retry-After": "12"},
+        },
+    }
+    capture_error_advice(cap_result, payload=payload, codex=True)
+    assert cap_result.error_advice.kind == "overloaded"
+    assert 10.0 <= cap_result.retry_after_seconds <= 12.5
+    cap_result.full_response_text = json.dumps(payload)
+    assert protocol_runtime.retryable_transient_error_kind(
+        SimpleNamespace(protocol="openai-responses", type="oauth", provider="openai"),
+        cap_result,
+    ) == "openaiServerOverloaded"
+
+    # 3) Audio input errors and statusless type=error policy rejections -> request_invalid
+    for code in (
+        "audio_too_large", "audio_too_short", "invalid_audio",
+        "invalid_audio_data", "invalid_audio_format", "missing_audio_sample_rate",
+        "bio_policy", "cyber_policy",
+    ):
+        err_event = {"type": "error", "error": {"code": code, "message": f"rejected: {code}"}}
+        assert protocol_errors.responses_request_failure_info(err_event) == (code, f"rejected: {code}")
+        assert protocol_errors.request_invalid_error_info(err_event) == (code, f"rejected: {code}")
+        ws_tracker = _WsTracker()
+        ws_tracker.feed_text(json.dumps(err_event))
+        assert ws_tracker.response_failed is True and ws_tracker.request_failed is True
+        assert ws_tracker.stream_error_code == code
+        oauth_ws_tracker = _WsResponsesTracker()
+        oauth_ws_tracker.feed_text(json.dumps(err_event))
+        assert oauth_ws_tracker.response_failed is True and oauth_ws_tracker.request_failed is True
+        assert oauth_ws_tracker.stream_error_code == code

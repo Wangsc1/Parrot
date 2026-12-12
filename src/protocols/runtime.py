@@ -828,6 +828,7 @@ def bounded_account_quota_error(result: AttemptResult, channel: Any = None) -> d
             "billing_not_active",
             "credits_exhausted",
             "credit_balance_exhausted",
+            "api_key_spend_limit_exceeded",
             "organization_spend_limit_exceeded",
             "project_spend_limit_exceeded",
             "organization_usage_limit_exceeded",
@@ -927,8 +928,8 @@ def retryable_transient_error_kind(channel: Any, result: AttemptResult) -> str |
     # before generic OpenAI-compatible ``server_error`` classification.
     if status == 503 and _is_xai_channel(channel):
         return "xaiUnavailable"
-    if error_code == "server_is_overloaded" or (
-        not structured and error_type == "server_is_overloaded"
+    if error_code in {"server_is_overloaded", "policy_capacity_unavailable"} or (
+        not structured and error_type in {"server_is_overloaded", "policy_capacity_unavailable"}
     ):
         return "openaiServerOverloaded"
     if status == 529 or error_type == "overloaded_error" or error_code == "overloaded_error":

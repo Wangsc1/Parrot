@@ -621,13 +621,40 @@ def _content_responses_to_chat(content) -> Any:
                     f[k] = p[k]
             out.append({"type": "file", "file": f})
         elif pt == "input_audio":
-            # OpenAI Chat 与 Responses 的音频输入 content part 同构；这里
-            # 保留二进制/data-url 引用本身，不做转码或转录降级。
+            # OpenAI Chat 与 Responses 的音频输入 content part 同构；Codex
+            # 0.177+ 使用 audio_url data URL，转回 Chat 时解包为 {data, format}。
             audio = p.get("input_audio")
             if isinstance(audio, dict):
                 out.append({"type": "input_audio", "input_audio": dict(audio)})
-            else:
+            elif isinstance(p.get("audio_url"), str) and p["audio_url"].strip():
+                raw_url = p["audio_url"].strip()
                 audio_obj: dict[str, Any] = {}
+                if raw_url[:5].lower() == "data:":
+                    header, sep, payload = raw_url[5:].partition(",")
+                    if sep:
+                        mime = header.partition(";")[0].strip().lower()
+                        fmt = {
+                            "audio/wav": "wav",
+                            "audio/x-wav": "wav",
+                            "audio/wave": "wav",
+                            "audio/vnd.wave": "wav",
+                            "audio/mpeg": "mp3",
+                            "audio/mp3": "mp3",
+                            "audio/mp4": "m4a",
+                            "audio/m4a": "m4a",
+                            "audio/x-m4a": "m4a",
+                            "audio/ogg": "ogg",
+                            "audio/webm": "webm",
+                            "audio/flac": "flac",
+                            "audio/aac": "aac",
+                            "audio/pcm": "pcm16",
+                        }.get(mime, mime.removeprefix("audio/") if mime.startswith("audio/") else "wav")
+                        audio_obj = {"data": payload, "format": fmt}
+                if not audio_obj:
+                    audio_obj = {"data": raw_url}
+                out.append({"type": "input_audio", "input_audio": audio_obj})
+            else:
+                audio_obj = {}
                 for k in ("data", "format"):
                     if k in p:
                         audio_obj[k] = p[k]

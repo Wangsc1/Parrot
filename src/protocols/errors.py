@@ -43,17 +43,29 @@ RESPONSES_REQUEST_FAILURE_CODES = frozenset({
     "bio_policy",
     "cyber_policy",
     "misalignment_policy_violation",
+    "audio_too_large",
+    "audio_too_short",
+    "invalid_audio",
+    "invalid_audio_data",
+    "invalid_audio_format",
+    "missing_audio_sample_rate",
 })
 
 
 def responses_request_failure_info(payload: Any) -> tuple[str, str] | None:
-    """Return an exact request/policy ``response.failed`` classification."""
-    if not isinstance(payload, dict) or payload.get("type") != "response.failed":
+    """Return an exact request/policy ``response.failed`` or ``error`` classification."""
+    if not isinstance(payload, dict):
         return None
-    response = payload.get("response")
-    if not isinstance(response, dict):
+    typ = payload.get("type")
+    if typ == "response.failed":
+        response = payload.get("response")
+        if not isinstance(response, dict):
+            return None
+        error = response.get("error")
+    elif typ == "error":
+        error = payload.get("error")
+    else:
         return None
-    error = response.get("error")
     if not isinstance(error, dict):
         return None
     code = str(error.get("code") or "").strip().lower()
@@ -375,6 +387,12 @@ _REQUEST_INVALID_ERROR_TYPES = frozenset({
     "cyber_policy",
     "bio_policy",
     "misalignment_policy_violation",
+    "audio_too_large",
+    "audio_too_short",
+    "invalid_audio",
+    "invalid_audio_data",
+    "invalid_audio_format",
+    "missing_audio_sample_rate",
 })
 ZHIPU_CONTENT_POLICY_CODE = "1301"
 _ZHIPU_CONTENT_POLICY_MESSAGE_MARKERS = (
@@ -402,6 +420,12 @@ _REQUEST_INVALID_INPUT_CODES = frozenset({
     "cyber_policy",
     "bio_policy",
     "misalignment_policy_violation",
+    "audio_too_large",
+    "audio_too_short",
+    "invalid_audio",
+    "invalid_audio_data",
+    "invalid_audio_format",
+    "missing_audio_sample_rate",
     ZHIPU_CONTENT_POLICY_CODE,
 })
 _REQUEST_ERROR_WRAPPER_KEYS = (
@@ -414,6 +438,9 @@ _REQUEST_INPUT_PARAM_ROOTS = frozenset({
     "content",
     "image",
     "image_url",
+    "audio",
+    "input_audio",
+    "audio_url",
     "tools",
     "tool_choice",
     "max_tokens",

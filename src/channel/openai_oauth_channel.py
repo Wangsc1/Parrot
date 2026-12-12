@@ -83,6 +83,7 @@ from ..openai.codex_constants import (
     codex_cli_version,
     codex_originator,
     codex_protocol_profile,
+    codex_responses_direct_installation_header,
     codex_responses_url,
     codex_workspace_route_applies,
     codex_version_meets_minimum,
@@ -191,14 +192,24 @@ def _codex_unsupported_state_label(body: dict) -> str | None:
         if item.get("type") == "input_file" and item.get("file_id") is not None:
             return "input_file.file_id"
         if item.get("type") == "input_audio":
-            return "input_audio"
-        content = item.get("content")
-        if isinstance(content, list):
-            for part in content:
+            audio_obj = item.get("input_audio")
+            if item.get("file_id") is not None or (
+                isinstance(audio_obj, dict) and audio_obj.get("file_id") is not None
+            ):
+                return "input_audio.file_id"
+        for field in ("content", "output"):
+            parts = item.get(field)
+            if not isinstance(parts, list):
+                continue
+            for part in parts:
                 if not isinstance(part, dict):
                     continue
                 if part.get("type") == "input_audio":
-                    return "input_audio"
+                    audio_obj = part.get("input_audio")
+                    if part.get("file_id") is not None or (
+                        isinstance(audio_obj, dict) and audio_obj.get("file_id") is not None
+                    ):
+                        return "input_audio.file_id"
                 if part.get("type") == "input_image" and part.get("file_id") is not None:
                     return "input_image.file_id"
                 if part.get("type") == "input_file" and part.get("file_id") is not None:
@@ -583,6 +594,7 @@ class OpenAIOAuthChannel(Channel):
             supported_reasoning_efforts=model_policy.reasoning_efforts,
             multi_agent_reasoning_effort=model_policy.multi_agent_reasoning_effort,
             ultra_reasoning_effort_fallback=codex_protocol_profile(prov_cfg).ultra_reasoning_effort_fallback,
+            persistent_reasoning_effort_disabled=codex_protocol_profile(prov_cfg).persistent_reasoning_effort_disabled,
             instructions_in_input=codex_protocol_profile(prov_cfg).instructions_in_input,
             omit_empty_lite_tools_prefix=codex_protocol_profile(prov_cfg).omit_empty_lite_tools_prefix,
             lite_thread_context=lite_thread_context,
@@ -656,22 +668,32 @@ class OpenAIOAuthChannel(Channel):
             headers["chatgpt-account-id"] = current_workspace_id
         if responses_lite and responses_transport == "http":
             headers[CODEX_RESPONSES_LITE_HEADER] = "true"
-        # HTTP and WS use one authoritative immutable snapshot. Ordinary
-        # Responses carries installation identity in metadata, not a second direct
-        # header; compact/realtime endpoint profiles opt into that carrier.
-        headers, payload = project_snapshot(
-            identity_snapshot,
-            headers,
-            payload,
-            direct_installation_header=False,
-            create_client_metadata=True,
-        )
+        upstream_url = codex_responses_url(prov_cfg)
         if translator_ctx is None:
             translator_ctx = {
                 "ingress": ingress_protocol,
                 "upstream_protocol": "openai-responses",
                 "model_for_response": resolved_model,
             }
+        translator_ctx["codex_workspace_routed"] = codex_workspace_route_applies(
+            upstream_url, current_account,
+        )
+        upstream_url, headers = apply_codex_workspace_routing(
+            upstream_url, headers, current_account,
+        )
+        # HTTP and WS use one authoritative immutable snapshot. Codex 0.177+
+        # sends x-codex-installation-id directly on trusted OpenAI/ChatGPT
+        # Responses HTTP/WS requests in addition to client_metadata; older pins
+        # keep it in metadata only.
+        headers, payload = project_snapshot(
+            identity_snapshot,
+            headers,
+            payload,
+            direct_installation_header=codex_responses_direct_installation_header(
+                upstream_url, prov_cfg,
+            ),
+            create_client_metadata=True,
+        )
         translator_ctx["codex_identity_context"] = identity_context
         translator_ctx["codex_identity_snapshot"] = identity_snapshot
 
@@ -686,13 +708,6 @@ class OpenAIOAuthChannel(Channel):
         if routing_hint:
             headers[CODEX_ROUTING_HINT_HEADER] = routing_hint
 
-        upstream_url = codex_responses_url(prov_cfg)
-        translator_ctx["codex_workspace_routed"] = codex_workspace_route_applies(
-            upstream_url, current_account,
-        )
-        upstream_url, headers = apply_codex_workspace_routing(
-            upstream_url, headers, current_account,
-        )
         if codex_protocol_profile(prov_cfg).routing_fields_first:
             payload = codex_oauth_transform.order_codex_request_fields(payload)
         return UpstreamRequest(

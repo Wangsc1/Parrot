@@ -615,7 +615,7 @@ def test_channel_responses_ingress(m):
     assert h["chatgpt-account-id"] == "acct-123"
     assert "openai-beta" not in h
     assert h["originator"] == "codex_cli_rs"
-    assert h["version"] == "0.169.0"
+    assert h["version"] == "0.177.3"
     assert h["accept"] == "text/event-stream"
     assert h["user-agent"] == m["CODEX_CLI_USER_AGENT"]
     assert h["authorization"].startswith("Bearer ")
@@ -878,7 +878,7 @@ def test_channel_responses_ingress_official_catalog_enables_responses_lite(m):
         "gpt-5.6-luna", ingress_protocol="responses",
     ))
     h = {k.lower(): v for k, v in req.headers.items()}
-    assert h["version"] == "0.169.0"
+    assert h["version"] == "0.177.3"
     assert h["user-agent"] == m["CODEX_CLI_USER_AGENT"]
     assert h["x-openai-internal-codex-responses-lite"] == "true"
     payload = json.loads(req.body)
@@ -1189,14 +1189,29 @@ def test_channel_codex_rejects_unsupported_responses_server_state(m):
             {"type": "input_file", "file_id": "file_doc"},
         ]}]}, "input_file.file_id"),
         ({"model": "gpt-5.1", "input": [{"type": "message", "role": "user", "content": [
-            {"type": "input_audio", "input_audio": {"data": "AAAA"}},
-        ]}]}, "input_audio"),
+            {"type": "input_audio", "file_id": "file_audio"},
+        ]}]}, "input_audio.file_id"),
     ):
         try:
             asyncio.run(ch.build_upstream_request(body, "gpt-5.1", ingress_protocol="responses"))
             raise AssertionError("expected ValueError")
         except ValueError as exc:
             assert label in str(exc), str(exc)
+
+    # Inline input_audio is supported on Codex 0.177+ and normalized to audio_url.
+    audio_req = asyncio.run(ch.build_upstream_request(
+        {"model": "gpt-5.1", "input": [{"type": "message", "role": "user", "content": [
+            {"type": "input_audio", "input_audio": {"data": "AAAA", "format": "wav"}},
+        ]}]},
+        "gpt-5.1", ingress_protocol="responses",
+    ))
+    audio_msg = [
+        item for item in json.loads(audio_req.body)["input"]
+        if item.get("role") == "user"
+    ][0]
+    assert audio_msg["content"] == [
+        {"type": "input_audio", "audio_url": "data:audio/wav;base64,AAAA"},
+    ]
 
     # Native search is no longer globally blocked: passthrough preserves the
     # declaration; managed requests arrive here as compiled function tools.
@@ -1505,7 +1520,7 @@ def test_channel_missing_chatgpt_account_id_uses_refresh_identity_on_first_reque
     persisted = m["oauth_manager"].get_account(ch.account_key)
     installation_id = persisted["codexDeviceInstallationId"]
     assert req.headers["chatgpt-account-id"] == persisted["workspace_id"]
-    assert "x-codex-installation-id" not in req.headers
+    assert req.headers["x-codex-installation-id"] == installation_id
     assert json.loads(req.body)["client_metadata"][
         "x-codex-installation-id"
     ] == installation_id
@@ -1772,8 +1787,8 @@ def test_config_backfills_openai_oauth_from_legacy_provider(m):
         "mode": "per-oauth-account",
         "newIdentityGenerationVersion": 1,
     }
-    assert merged["openaiOAuth"]["codexCliVersion"] == "0.169.0"
-    assert merged["openaiOAuth"]["codexProtocolProfile"] == "rust-v0.169.0"
+    assert merged["openaiOAuth"]["codexCliVersion"] == "0.177.3"
+    assert merged["openaiOAuth"]["codexProtocolProfile"] == "rust-v0.177.3"
     assert merged["openaiOAuth"]["codexProfileAutoUpdate"] is True
     assert "defaultModels" not in merged["openaiOAuth"]
     assert "codexUpstreamUrl" not in merged["openaiOAuth"]

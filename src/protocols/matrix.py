@@ -659,12 +659,24 @@ def _file_reference_label(ingress_protocol: str, part: dict[str, Any]) -> str | 
             file_obj = part.get("file")
             if isinstance(file_obj, dict) and file_obj.get("file_id") is not None:
                 return "file.file_id"
+        if typ == "input_audio":
+            audio_obj = part.get("input_audio")
+            if part.get("file_id") is not None or (
+                isinstance(audio_obj, dict) and audio_obj.get("file_id") is not None
+            ):
+                return "input_audio.file_id"
         return None
     if ingress_protocol == "responses":
         if typ == "input_image" and part.get("file_id") is not None:
             return "input_image.file_id"
         if typ == "input_file" and part.get("file_id") is not None:
             return "input_file.file_id"
+        if typ == "input_audio":
+            audio_obj = part.get("input_audio")
+            if part.get("file_id") is not None or (
+                isinstance(audio_obj, dict) and audio_obj.get("file_id") is not None
+            ):
+                return "input_audio.file_id"
         return None
     return None
 
@@ -898,6 +910,12 @@ def extract_request_features(ingress_protocol: str, body: dict | None) -> Reques
                 continue
             role = item.get("role")
             typ = item.get("type")
+            if ingress_protocol == "responses" and typ == "input_audio":
+                has_audio = True
+                stateful_file_reference_label = (
+                    stateful_file_reference_label
+                    or _file_reference_label(ingress_protocol, item)
+                )
             if role == "tool" or typ in ("function_call_output", "custom_tool_call_output"):
                 has_tool_results = True
             if ingress_protocol == "responses" and typ in ("function_call_output", "custom_tool_call_output"):
@@ -939,6 +957,13 @@ def extract_request_features(ingress_protocol: str, body: dict | None) -> Reques
                                 )
                     elif optyp == "input_audio":
                         has_audio = True
+                        if op.get("file_id") is not None or (
+                            isinstance(op.get("input_audio"), dict)
+                            and op["input_audio"].get("file_id") is not None
+                        ):
+                            stateful_file_reference_label = (
+                                stateful_file_reference_label or f"{output_label}:input_audio.file_id"
+                            )
                         responses_tool_output_chat_unsupported_label = (
                             responses_tool_output_chat_unsupported_label
                             or f"{output_label}:input_audio"
@@ -1013,6 +1038,11 @@ def extract_request_features(ingress_protocol: str, body: dict | None) -> Reques
                 if not isinstance(p, dict):
                     continue
                 ptyp = p.get("type")
+                if ptyp == "input_audio":
+                    stateful_file_reference_label = (
+                        stateful_file_reference_label
+                        or _file_reference_label(ingress_protocol, p)
+                    )
                 if ingress_protocol == "chat" and ptyp == "image_url" and role not in ("user", "tool"):
                     has_unsupported_image_position = True
                     unsupported_image_label = unsupported_image_label or f"{role or 'unknown'}:image_url"
@@ -1177,6 +1207,10 @@ def capabilities_for_channel(channel) -> ChannelCapabilities:
         transports.add("ws")
     if channel.__class__.__name__ == "OpenAIOAuthChannel":
         native_state.add("web_search")
+    if channel.__class__.__name__ == "OpenAIOAuthChannel" or (
+        protocol == "openai-responses" and ch_type == "oauth" and provider == "openai"
+    ):
+        native_state.add("audio")
     return ChannelCapabilities(
         protocol=protocol,
         transports=frozenset(transports),

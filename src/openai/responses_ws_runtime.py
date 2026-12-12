@@ -20,6 +20,7 @@ from .codex_constants import (
     codex_cli_version,
     codex_originator,
     codex_protocol_profile,
+    codex_responses_direct_installation_header,
     codex_responses_websocket_beta,
     resolve_codex_model_policy,
 )
@@ -186,6 +187,7 @@ def _codex_transform_policy_kwargs(channel: Any, model: str | None, body: dict) 
         "supported_reasoning_efforts": policy.reasoning_efforts,
         "multi_agent_reasoning_effort": policy.multi_agent_reasoning_effort,
         "ultra_reasoning_effort_fallback": codex_protocol_profile(provider_config).ultra_reasoning_effort_fallback,
+        "persistent_reasoning_effort_disabled": codex_protocol_profile(provider_config).persistent_reasoning_effort_disabled,
         "instructions_in_input": codex_protocol_profile(provider_config).instructions_in_input,
         "omit_empty_lite_tools_prefix": codex_protocol_profile(provider_config).omit_empty_lite_tools_prefix,
         "lite_thread_context": thread_context,
@@ -323,7 +325,9 @@ def prepare_oauth_responses_ws_request_parts(
         snapshot,
         headers,
         frame_obj,
-        direct_installation_header=False,
+        direct_installation_header=codex_responses_direct_installation_header(
+            ws_url, _provider_cfg(),
+        ),
         create_client_metadata=True,
     )
     assert projected is not None

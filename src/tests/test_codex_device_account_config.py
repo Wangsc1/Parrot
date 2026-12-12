@@ -129,13 +129,13 @@ async def test_first_request_uses_workspace_and_device_created_during_refresh(mo
     installation_id = persisted["codexDeviceInstallationId"]
     _assert_uuid4(installation_id)
     assert deferred.headers["chatgpt-account-id"] == "ws-first-refresh"
-    assert "x-codex-installation-id" not in deferred.headers
+    assert deferred.headers["x-codex-installation-id"] == installation_id
     assert channel.codex_device_installation_id == installation_id
 
     _, headers, frame, _ = prepare_oauth_responses_ws_request_parts(
         deferred, {"model": "gpt-test"}, "gpt-test", channel=channel,
     )
-    assert "x-codex-installation-id" not in headers
+    assert headers["x-codex-installation-id"] == installation_id
     assert json.loads(frame)["client_metadata"][
         "x-codex-installation-id"
     ] == installation_id
@@ -169,7 +169,7 @@ async def test_first_refresh_uses_exact_alias_with_same_email_other_workspace(mo
     existing_account = oauth_manager.get_account(f"openai:{email}:ws-existing")
     new_device = new_account["codexDeviceInstallationId"]
     assert request.headers["chatgpt-account-id"] == "ws-new"
-    assert "x-codex-installation-id" not in request.headers
+    assert request.headers["x-codex-installation-id"] == new_device
     assert json.loads(request.body)["client_metadata"]["x-codex-installation-id"] == new_device
     assert new_device != existing_account["codexDeviceInstallationId"]
 
@@ -238,7 +238,7 @@ async def test_http_all_codex_responses_ingresses_and_realtime_share_account_ide
         "gpt-test", ingress_protocol="responses",
     )
     payload = json.loads(request.body)
-    assert "x-codex-installation-id" not in request.headers
+    assert request.headers["x-codex-installation-id"] == installation_id
     assert payload["client_metadata"]["sentinel"] == {"deep": "KEEP"}
     assert payload["client_metadata"]["x-codex-installation-id"] == installation_id
     assert uuid.UUID(payload["client_metadata"]["session_id"]).version == 7
@@ -264,7 +264,7 @@ async def test_http_all_codex_responses_ingresses_and_realtime_share_account_ide
         "gpt-test", ingress_protocol="chat",
     )
     chat_payload = json.loads(chat_request.body)
-    assert "x-codex-installation-id" not in chat_request.headers
+    assert chat_request.headers["x-codex-installation-id"] == installation_id
     assert chat_payload["client_metadata"]["x-codex-installation-id"] == installation_id
     assert chat_payload["prompt_cache_key"] != "chat-cache"
     assert uuid.UUID(chat_payload["prompt_cache_key"]).version == 7
@@ -286,7 +286,7 @@ async def test_http_all_codex_responses_ingresses_and_realtime_share_account_ide
         anthropic_body, "gpt-5.1", ingress_protocol="anthropic",
     )
     anthropic_payload = json.loads(anthropic_request.body)
-    assert "x-codex-installation-id" not in anthropic_request.headers
+    assert anthropic_request.headers["x-codex-installation-id"] == installation_id
     assert anthropic_payload["client_metadata"]["x-codex-installation-id"] == installation_id
     assert anthropic_payload["reasoning"] == {"effort": "high"}
     assert uuid.UUID(anthropic_payload["prompt_cache_key"]).version == 7
@@ -353,7 +353,7 @@ async def test_translated_http_finalization_overrides_all_identity_fields(
         "gpt-test", ingress_protocol=ingress_protocol,
     )
     payload = json.loads(request.body)
-    assert "x-codex-installation-id" not in request.headers
+    assert request.headers["x-codex-installation-id"] == installation_id
     assert request.headers["session-id"] != "SESSION"
     assert request.headers["thread-id"] == request.headers["session-id"]
     header_metadata = json.loads(request.headers["x-codex-turn-metadata"])
@@ -389,7 +389,7 @@ async def test_http_defer_compat_still_projects_authoritative_snapshot_for_every
         body, "gpt-test", ingress_protocol=ingress_protocol,
         defer_device_fingerprint=True,
     )
-    assert "x-codex-installation-id" not in request.headers
+    assert request.headers["x-codex-installation-id"] == enabled.codex_device_installation_id
     assert json.loads(request.body)["client_metadata"][
         "x-codex-installation-id"
     ] == enabled.codex_device_installation_id

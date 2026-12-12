@@ -18,6 +18,7 @@ from typing import Any
 
 QUOTA_CODES = frozenset({
     "insufficient_quota", "credit_balance_exhausted", "credits_exhausted",
+    "api_key_spend_limit_exceeded",
     "organization_spend_limit_exceeded", "project_spend_limit_exceeded",
     "organization_usage_limit_exceeded", "billing_hard_limit_reached",
     "billing_limit_reached", "quota_exhausted",
@@ -112,8 +113,12 @@ def capture_error_advice(result, *, headers=None, payload=None, codex: bool = Fa
     items = headers.raw_items() if hasattr(headers, "raw_items") else (headers or {}).items()
     flat = {str(k).lower(): v for k, v in items}
     frame_headers = obj.get("headers")
+    err_headers = err.get("headers") if isinstance(err, dict) else None
+    has_frame_headers = isinstance(frame_headers, dict) or isinstance(err_headers, dict)
     if isinstance(frame_headers, dict):
         flat.update({str(k).lower(): v for k, v in frame_headers.items()})
+    if isinstance(err_headers, dict):
+        flat.update({str(k).lower(): v for k, v in err_headers.items()})
     kind = ""
     identities = {code, error_type}
     if "usage_limit_reached" in identities:
@@ -124,6 +129,8 @@ def capture_error_advice(result, *, headers=None, payload=None, codex: bool = Fa
         kind = "entitlement"
     elif identities & RATE_CODES:
         kind = "rate_limit"
+    elif identities & {"policy_capacity_unavailable", "server_is_overloaded"}:
+        kind = "overloaded"
     elif code in WS_RESET_CODES:
         kind = "ws_reset"
     elif old is not None:
@@ -157,7 +164,7 @@ def capture_error_advice(result, *, headers=None, payload=None, codex: bool = Fa
     if codex:
         from ..oauth import openai as provider
         incoming_active = str(flat.get("x-codex-active-limit") or "").strip().lower().replace("-", "_") or None
-        active = ((incoming_active if isinstance(frame_headers, dict) else None)
+        active = ((incoming_active if has_frame_headers else None)
                   or advice.active_limit or incoming_active)
         snapshot = provider.parse_rate_limit_headers(flat) if flat else None
         reset = provider.parse_codex_reset_at(err.get("resets_at"), observed_at=now)
@@ -174,7 +181,7 @@ def capture_error_advice(result, *, headers=None, payload=None, codex: bool = Fa
                 valid = [provider.parse_codex_reset_at(x, observed_at=now) for x in candidates]
                 reset = max((x for x in valid if x is not None and x > now), default=None)
         advice = replace(advice, active_limit=active, reset_at=reset or advice.reset_at,
-                         quota_snapshot=(snapshot if isinstance(frame_headers, dict) else None)
+                         quota_snapshot=(snapshot if has_frame_headers else None)
                          or advice.quota_snapshot or snapshot)
     result.error_advice = advice
     return result
